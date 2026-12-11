@@ -129,3 +129,4 @@ footer{background:var(--teal);color:#e3eef0;padding:14px 22px;font-size:12px}
   .que{grid-template-columns:1fr;gap:8px}.info{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}.info h2,.info p{margin:0}
   .actnav{grid-template-columns:1fr}.pair{grid-template-columns:1fr}.facts th{width:120px;text-align:left}.act.in{padding-left:16px}
 }
+.btn:disabled { opacity: .45; cursor: not-allowed; }

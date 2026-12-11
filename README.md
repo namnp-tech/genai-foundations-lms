@@ -1,6 +1,6 @@
 # Nền tảng AI tạo sinh
 
-Website ôn tập tiếng Việt về AI tạo sinh, gồm 8 bài giảng, 4 bài tập, 14 quiz (110 câu) và một bài thi mô phỏng 40 câu trong 50 phút. Mỗi câu hỏi gắn với một mục tiêu của kỳ thi Generative AI Foundations.
+Website ôn tập tiếng Việt về AI tạo sinh, gồm 8 bài giảng, 4 bài tập, ngân hàng 230 câu hỏi và bài thi mô phỏng 45 câu trong 50 phút. Mỗi câu hỏi gắn với một mục tiêu của kỳ thi Generative AI Foundations.
 
 ## Chạy website
 
@@ -12,6 +12,7 @@ Mở `index.html` bằng trình duyệt. Không cần cài đặt hay máy chủ
 |---|---|
 | `data/lessons.js` | Bài giảng, bài tập, thứ tự các mục |
 | `data/quizzes.js` | Câu hỏi, đáp án, giải thích |
+| `data/bank.js` | 120 câu bổ sung theo 4 lĩnh vực thi |
 | `moodle-import.js` | Đọc tệp Moodle XML |
 | `app.js`, `styles.css` | Chức năng và giao diện |
 

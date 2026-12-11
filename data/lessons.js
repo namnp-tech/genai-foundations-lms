@@ -36,16 +36,22 @@ const PAGES = {
 <li>Làm trắc nghiệm ngắn ngay sau từng phần. Mức đạt là 70%.</li>
 <li>Làm bài kiểm tra kiến thức và bài tập cuối buổi.</li>
 <li>Làm 4 quiz luyện thi. Mức đạt là 90%.</li>
-<li>Làm bài thi mô phỏng khi cả 4 quiz luyện thi đã đạt.</li>
+<li>Làm 4 bộ trong ngân hàng câu hỏi, mỗi bộ 30 câu.</li>
+<li>Vào mục Luyện điểm yếu để ôn các câu sai.</li>
+<li>Làm bài thi mô phỏng nhiều lần, cho đến khi ổn định từ 80% trở lên.</li>
 </ol>
 <h2>Kỳ thi thật diễn ra thế nào</h2>
 <table><thead><tr><th>Giai đoạn</th><th>Bạn làm gì</th></tr></thead><tbody>
 <tr><td>Xem hướng dẫn</td><td>Đọc trước khi bắt đầu. Đồng hồ chưa chạy.</td></tr>
-<tr><td>Trả lời câu hỏi</td><td>40–45 câu, tối đa 50 phút. Có thể quay lại câu trước và đánh dấu câu cần xem lại.</td></tr>
+<tr><td>Trả lời câu hỏi</td><td>50 phút. Có thể quay lại câu trước và đánh dấu câu cần xem lại.</td></tr>
 <tr><td>Trang tổng kết</td><td>Xem câu nào chưa trả lời hoặc đã đánh dấu. Đồng hồ vẫn chạy cho đến khi bạn nộp bài.</td></tr>
 <tr><td>Góp ý và kết quả</td><td>Không sửa được đáp án nữa. Kết quả hiện sau khi thoát bài thi.</td></tr>
 </tbody></table>
 <div class="note"><strong>Câu chọn nhiều đáp án:</strong> hãy chọn đủ số lượng đề yêu cầu. Chọn thiếu thì câu đó vẫn bị tính là chưa trả lời.</div>
+<h2>Cấu trúc bài thi tại IIG Việt Nam</h2>
+<table><tbody><tr><th>Thời gian</th><td>50 phút</td></tr><tr><th>Số câu</th><td>45–50 câu theo trang IIG; tài liệu hướng dẫn của Certiport (2024) ghi 40–45 câu</td></tr><tr><th>Điểm đạt</th><td>700/1000</td></tr><tr><th>Thời hạn chứng chỉ</th><td>5 năm</td></tr></tbody></table>
+<p>Với 45 câu trong 50 phút, bạn có khoảng 65 giây cho mỗi câu. Nguồn: <a href="https://iigvietnam.com/en/bai-thi-generative-ai" target="_blank" rel="noopener">trang bài thi của IIG Việt Nam</a>. Hãy xác nhận lại với IIG trước ngày thi, kể cả ngôn ngữ đề thi.</p>
+<div class="note"><strong>Điểm 700/1000 không chắc tương đương 70% số câu đúng</strong>, vì cách quy đổi không được công bố. Vì vậy website đặt mức an toàn là 80% cho bài mô phỏng.</div>
 <h2>Phạm vi của website này</h2>
 <p>Bài giảng và câu hỏi được biên soạn mới theo mục tiêu thi. Đây không phải đề thi thật, và điểm ở đây không được ghi nhận vào LMS. Bài nộp, điểm chính thức và chứng nhận vẫn thực hiện trên LMS.</p>`
   },
@@ -259,6 +265,14 @@ const PAGES = {
 </tbody></table>`
   },
 
+  "glossary": {
+    title: "Bảng thuật ngữ Anh – Việt", obj: ["1.2", "3.3", "4.3"], mins: 10,
+    lms: [["Mục tiêu bài thi (LMS)", LMS + "resource/view.php?id=1161820"]],
+    body: `
+<p class="lead">Học cả hai ngôn ngữ, vì đề thi có thể giữ nguyên thuật ngữ tiếng Anh. Hãy che cột bên phải và tự giải thích từng từ.</p>
+<table><thead><tr><th>Tiếng Anh</th><th>Tiếng Việt</th><th>Nhớ nhanh</th></tr></thead><tbody><tr><td><strong>Generative AI</strong></td><td>AI tạo sinh</td><td>Tạo nội dung mới từ quy luật đã học</td></tr><tr><td><strong>Discriminative AI</strong></td><td>AI phân biệt</td><td>Phân loại mẫu có sẵn</td></tr><tr><td><strong>Predictive AI</strong></td><td>AI dự đoán</td><td>Ước tính điều có thể xảy ra</td></tr><tr><td><strong>Large language model (LLM)</strong></td><td>Mô hình ngôn ngữ lớn</td><td>Mô hình văn bản huấn luyện trên dữ liệu rất lớn</td></tr><tr><td><strong>Training data / Dataset</strong></td><td>Dữ liệu huấn luyện / Tập dữ liệu</td><td>Dữ liệu mô hình học từ đó</td></tr><tr><td><strong>Neural network</strong></td><td>Mạng nơ-ron</td><td>Các lớp nút tính toán nối với nhau</td></tr><tr><td><strong>Convolutional neural network (CNN)</strong></td><td>Mạng nơ-ron tích chập</td><td>Thường dùng để nhận dạng hình ảnh</td></tr><tr><td><strong>Transformer</strong></td><td>Mô hình transformer</td><td>Dùng cơ chế chú ý trên chuỗi</td></tr><tr><td><strong>Diffusion model</strong></td><td>Mô hình khuếch tán</td><td>Tạo ảnh bằng cách khử nhiễu</td></tr><tr><td><strong>GAN</strong></td><td>Mạng đối nghịch tạo sinh</td><td>Hai mạng cạnh tranh</td></tr><tr><td><strong>VAE</strong></td><td>Bộ tự mã hóa biến phân</td><td>Mã hóa rồi giải mã qua không gian tiềm ẩn</td></tr><tr><td><strong>Tokenization</strong></td><td>Token hóa</td><td>Tách văn bản thành đơn vị nhỏ</td></tr><tr><td><strong>Noise generation</strong></td><td>Tạo nhiễu</td><td>Thêm nhiễu để mô hình học cách khử</td></tr><tr><td><strong>Refinement algorithm</strong></td><td>Thuật toán tinh lọc</td><td>Cải thiện đầu ra qua từng vòng</td></tr><tr><td><strong>Hyperparameter</strong></td><td>Siêu tham số</td><td>Thiết lập chọn trước khi huấn luyện</td></tr><tr><td><strong>Hallucination</strong></td><td>Thông tin bịa đặt</td><td>Nội dung nghe hợp lý nhưng sai</td></tr><tr><td><strong>Bias</strong></td><td>Thiên lệch</td><td>Nghiêng về một phía một cách không công bằng</td></tr><tr><td><strong>Guardrails</strong></td><td>Rào chắn</td><td>Giới hạn an toàn do nhà phát triển đặt ra</td></tr><tr><td><strong>Prompt</strong></td><td>Câu lệnh</td><td>Yêu cầu gửi cho AI</td></tr><tr><td><strong>Persona</strong></td><td>Vai trò</td><td>Nhân vật AI đóng khi trả lời</td></tr><tr><td><strong>Zero-shot / Few-shot</strong></td><td>Không ví dụ / Vài ví dụ</td><td>Số ví dụ mẫu trong prompt</td></tr><tr><td><strong>Chain-of-thought</strong></td><td>Chuỗi suy luận</td><td>Yêu cầu lập luận từng bước</td></tr><tr><td><strong>Self-consistency</strong></td><td>Tự nhất quán</td><td>Chạy nhiều lần, chọn kết quả phổ biến</td></tr><tr><td><strong>Generate knowledge</strong></td><td>Tạo kiến thức nền</td><td>Nêu kiến thức trước khi trả lời</td></tr><tr><td><strong>Prompt chaining</strong></td><td>Nối chuỗi câu lệnh</td><td>Đầu ra bước trước là đầu vào bước sau</td></tr><tr><td><strong>Reverse prompting</strong></td><td>Prompt ngược</td><td>AI hỏi lại, hoặc suy ra prompt từ kết quả</td></tr><tr><td><strong>Interpolation</strong></td><td>Nội suy</td><td>Tạo khung hình trung gian</td></tr><tr><td><strong>Intellectual property</strong></td><td>Sở hữu trí tuệ</td><td>Quyền đối với tác phẩm, nhãn hiệu, sáng chế</td></tr><tr><td><strong>Personally identifiable information (PII)</strong></td><td>Thông tin định danh cá nhân</td><td>Thông tin xác định được một người</td></tr><tr><td><strong>Opt out</strong></td><td>Từ chối tham gia</td><td>Không cho dùng dữ liệu để huấn luyện</td></tr><tr><td><strong>Deepfake</strong></td><td>Nội dung giả mạo sâu</td><td>Hình, tiếng giả giống người thật</td></tr><tr><td><strong>Human oversight</strong></td><td>Giám sát của con người</td><td>Người kiểm tra trước khi dùng</td></tr></tbody></table>`
+  },
+
   "z-1": {
     title: "Dùng Zoom cùng LMS", lms: [["Tích hợp Zoom trên LMS", LMS + "page/view.php?id=1182878"]],
     body: `
@@ -336,7 +350,12 @@ const COURSE = [
   { title: "Luyện thi",
     heading: "Bốn quiz theo lĩnh vực và một bài thi mô phỏng",
     intro: "Hãy đạt từ 90% ở cả bốn quiz trước khi làm bài thi mô phỏng.",
-    points: [["Quiz 1 đến 4", "mỗi quiz ứng với một lĩnh vực của kỳ thi."], ["Thi mô phỏng", "40 câu trong 50 phút, lấy ngẫu nhiên từ cả bốn lĩnh vực."]],
+    points: [["Quiz 1 đến 4", "mỗi quiz ứng với một lĩnh vực của kỳ thi."], ["Thi mô phỏng", "45 câu trong 50 phút, lấy ngẫu nhiên từ cả bốn lĩnh vực."]],
     items: ["e1", "e2", "e3", "e4", "mock"] },
+  { title: "Ngân hàng câu hỏi",
+    heading: "120 câu bổ sung, phủ cả 20 mục tiêu thi",
+    intro: "Mỗi bộ có 30 câu tình huống, gồm câu chọn một, chọn nhiều, đúng sai và ghép cặp.",
+    points: [["Khi nào nên làm", "sau khi đã học xong buổi tương ứng."], ["Làm xong", "vào mục Luyện điểm yếu để ôn lại câu sai."]],
+    items: ["b1", "b2", "b3", "b4", "glossary"] },
   { title: "AI trong Zoom", items: ["z-1", "z-2", "z-3", "z-4"] }
 ];

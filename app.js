@@ -4,10 +4,10 @@ const $ = s => document.querySelector(s);
 const main = $("#main");
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-const MOCK = { title: "Thi mô phỏng", sub: "40 câu từ cả 4 lĩnh vực", pass: 90, mins: 50, count: 40 };
+const MOCK = { title: "Thi mô phỏng", sub: "45 câu lấy ngẫu nhiên từ cả 4 lĩnh vực", pass: 80, mins: 50, count: 45 };
 
 /* ---------- Lưu trữ trên trình duyệt ---------- */
-const blank = () => ({ done: {}, hist: {}, last: {}, cur: {}, drafts: {}, custom: {} });
+const blank = () => ({ done: {}, hist: {}, last: {}, cur: {}, drafts: {}, custom: {}, stat: {}, drill: null });
 let S = blank(), storageOk = true;
 try { S = { ...blank(), ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { storageOk = false; }
 function save() {
@@ -16,13 +16,16 @@ function save() {
 }
 
 /* ---------- Tra cứu nội dung ---------- */
-const getQuiz = id => id === "mock" ? MOCK : (QUIZZES[id] || S.custom[id]);
+const DRILL = { title: "Luyện điểm yếu", sub: "", pass: 90, get count() { return S.drill?.length || 0; } };
+const getQuiz = id => id === "mock" ? MOCK : id === "drill" ? DRILL : (QUIZZES[id] || S.custom[id]);
 const getQ = ref => { const [id, i] = ref.split("#"); return getQuiz(id)?.qs?.[i]; };
 const kind = id => PAGES[id] ? "page" : ASSIGNMENTS[id] ? "task" : "quiz";
 const titleOf = id => { const m = /^l(\d)-/.exec(id); return (m ? `[Buổi ${m[1]}] ` : "") + (PAGES[id] || ASSIGNMENTS[id] || getQuiz(id)).title; };
 const best = id => Math.max(-1, ...(S.hist[id] || []).map(h => h.pct));
 const isDone = id => kind(id) === "quiz" ? best(id) >= getQuiz(id).pass : !!S.done[id];
 const ORDER = COURSE.flatMap(s => s.items);
+const BANK = Object.entries(QUIZZES).flatMap(([id, z]) => z.qs.map((q, i) => ({ ref: `${id}#${i}`, obj: q.obj })));
+const log = items => items.forEach(it => { if (getQ(it.ref)?.obj) S.stat[it.ref] = score(it); });
 const secOf = id => COURSE.findIndex(s => s.items.includes(id));
 const rich = (q, s) => q.html ? s : esc(s);
 const date = t => new Date(t).toLocaleString("vi-VN", { dateStyle: "full", timeStyle: "short" });
@@ -47,7 +50,7 @@ function crumbs() {
   const known = PAGES[route] || ASSIGNMENTS[route] || getQuiz(route);
   if (known) {
     const s = secOf(route);
-    parts.push(s >= 0 ? `<a href="#/s${s}">${esc(COURSE[s].title)}</a>` : `<a href="#/import">Quiz đã nhập</a>`);
+    if (route !== "drill") parts.push(s >= 0 ? `<a href="#/s${s}">${esc(COURSE[s].title)}</a>` : `<a href="#/import">Quiz đã nhập</a>`);
     parts.push(view && view !== "intro" ? `<a href="#/${route}" data-act="intro">${esc(titleOf(route))}</a>` : esc(titleOf(route)));
     if (view === "sum") parts.push("Tóm tắt bài làm");
     if (view === "result") parts.push("Xem lại");
@@ -78,7 +81,7 @@ function drawChrome() {
   const tree = (title, items, open) => `<details ${open ? "open" : ""}><summary>${esc(title)}</summary><ul>${items.map(link).join("")}</ul></details>`;
   $("#side").innerHTML = quizBlock() +
     block("Điều hướng", `<a class="root" href="#/">Nền tảng AI tạo sinh</a>${COURSE.map((s, i) => tree(s.title, s.items, i === here)).join("")}${custom.length ? tree("Quiz đã nhập", custom, custom.includes(route)) : ""}`, "tree") +
-    block("Khu vực quản lý", `<ul class="plain"><li><a href="#/results">Kết quả theo mục tiêu thi</a></li><li><a href="#/import">Nhập quiz từ Moodle</a></li><li><button class="textlink" data-act="reset">Xóa toàn bộ tiến độ</button></li></ul>`);
+    block("Khu vực quản lý", `<ul class="plain"><li><a href="#/drill">Luyện điểm yếu</a></li><li><a href="#/results">Kết quả theo mục tiêu thi</a></li><li><a href="#/import">Nhập quiz từ Moodle</a></li><li><button class="textlink" data-act="reset">Xóa toàn bộ tiến độ</button></li></ul>`);
   crumbs();
 }
 function show(html, focus = true) {
@@ -99,6 +102,7 @@ function go() {
   if (!route || (sec && COURSE[sec[1]])) { home(); if (sec) $("#sec" + sec[1]).scrollIntoView(); }
   else if (route === "import") importer();
   else if (route === "results") results();
+  else if (route === "drill") S.cur.drill ? attempt("drill") : drill();
   else if (route.startsWith("find/")) find(route.slice(5));
   else if (PAGES[route]) page(route);
   else if (ASSIGNMENTS[route]) task(route);
@@ -137,7 +141,8 @@ function home() {
   <ul class="acts">${s.items.map((id, k) => row(id, k, s)).join("")}</ul></section>`).join("")}`);
 }
 function results() {
-  show(`<h1>Kết quả của tôi</h1><p>Bảng này gộp lần làm gần nhất của mỗi quiz, chia theo mục tiêu của kỳ thi.</p>${objectiveTable(Object.values(S.last).flatMap(l => l.items.map(it => ({ obj: getQ(it.ref)?.obj, s: score(it) }))))}
+  show(`<h1>Kết quả của tôi</h1><p>Bảng này tính theo lần trả lời gần nhất của mỗi câu, chia theo mục tiêu của kỳ thi.</p>${objectiveTable(BANK.filter(b => b.ref in S.stat).map(b => ({ obj: b.obj, s: S.stat[b.ref] })))}
+  <p><a href="#/drill">Luyện những câu còn sai</a></p>
   <h2>Điểm từng quiz</h2><table><thead><tr><th>Quiz</th><th class="n">Số lần làm</th><th class="n">Cao nhất</th><th>Trạng thái</th></tr></thead><tbody>${[...ORDER.filter(i => kind(i) === "quiz"), ...Object.keys(S.custom)].map(id => { const b = best(id), ok = b >= getQuiz(id).pass; return `<tr><td><a href="#/${id}">${esc(titleOf(id))}</a></td><td class="n">${(S.hist[id] || []).length}</td><td class="n">${b < 0 ? "-" : b + "%"}</td><td class="${b < 0 ? "" : ok ? "pass" : "fail"}">${b < 0 ? "Chưa làm" : ok ? "Đạt" : "Chưa đạt"}</td></tr>`; }).join("")}</tbody></table>
   <p class="small">Tiến độ chỉ lưu trên trình duyệt này.</p>`);
 }
@@ -147,6 +152,20 @@ function objectiveTable(res) {
   const keys = Object.keys(m).sort();
   if (!keys.length) return `<p>Làm quiz đầu tiên để xem bạn mạnh và yếu ở mục tiêu nào.</p>`;
   return `<table><thead><tr><th>Mục tiêu</th><th class="n">Số câu</th><th class="n">Tỉ lệ đúng</th></tr></thead><tbody>${keys.map(k => { const p = Math.round(100 * m[k][0] / m[k][1]); return `<tr><td>${k} ${esc(OBJECTIVES[k])}</td><td class="n">${m[k][1]}</td><td class="n ${p >= 90 ? "pass" : p < 70 ? "fail" : ""}">${p}%</td></tr>`; }).join("")}</tbody></table>`;
+}
+function drill() {
+  view = "intro";
+  const wrong = BANK.filter(b => S.stat[b.ref] < 1), seen = BANK.filter(b => b.ref in S.stat);
+  const ok = seen.length - wrong.length;
+  show(`<h1>Luyện điểm yếu</h1><table class="facts"><tbody>
+  <tr><th>Đã làm</th><td>${seen.length}/${BANK.length} câu trong ngân hàng</td></tr>
+  <tr><th>Đang đúng</th><td>${ok} câu${seen.length ? ` (${Math.round(100 * ok / seen.length)}%)` : ""}</td></tr>
+  <tr><th>Cần ôn lại</th><td>${wrong.length} câu</td></tr></tbody></table>
+  <p class="mid"><button class="btn go" data-act="drill" data-obj="wrong" ${wrong.length ? "" : "disabled"}>Ôn câu sai (tối đa 20)</button> <button class="btn" data-act="drill" data-obj="new" ${seen.length < BANK.length ? "" : "disabled"}>Làm câu mới (tối đa 20)</button></p>
+  ${wrong.length ? "" : `<p class="small mid">${seen.length ? "Bạn không còn câu sai nào. Hãy làm câu mới." : "Câu trả lời sai ở bất kỳ quiz nào sẽ được gom về đây."}</p>`}
+  <h2>Luyện theo mục tiêu thi</h2><table><thead><tr><th>Mục tiêu</th><th class="n">Đã làm</th><th class="n">Tỉ lệ đúng</th><th>Luyện</th></tr></thead><tbody>${Object.keys(OBJECTIVES).map(o => {
+    const all = BANK.filter(b => b.obj === o), s = all.filter(b => b.ref in S.stat), p = s.length ? Math.round(100 * s.reduce((x, b) => x + S.stat[b.ref], 0) / s.length) : null;
+    return `<tr><td>${o} ${esc(OBJECTIVES[o])}</td><td class="n">${s.length}/${all.length}</td><td class="n ${p === null ? "" : p >= 90 ? "pass" : p < 70 ? "fail" : ""}">${p === null ? "-" : p + "%"}</td><td><button class="textlink" data-act="drill" data-obj="${o}" aria-label="Luyện mục tiêu ${o}">Luyện</button></td></tr>`; }).join("")}</tbody></table>`);
 }
 function find(term) {
   // bỏ dấu để tìm được cả khi gõ không dấu
@@ -177,6 +196,7 @@ function words() { const t = $("#draft").value.trim(); $("#wc").textContent = `$
 
 /* ---------- Làm quiz ---------- */
 function intro(id) {
+  if (id === "drill") return drill();
   view = "intro";
   const z = getQuiz(id), h = S.hist[id] || [], b = best(id);
   show(`<h1>${esc(z.title)}</h1><p>${esc(z.sub || "")}</p>
@@ -189,9 +209,11 @@ function start(id) {
   const z = getQuiz(id);
   let refs;
   if (id === "mock") {
-    const bank = Object.entries(QUIZZES).flatMap(([k, v]) => v.qs.map((q, i) => ({ ref: `${k}#${i}`, d: q.obj[0] })));
-    refs = shuffle(["1", "2", "3", "4"].flatMap(d => shuffle(bank.filter(b => b.d === d)).slice(0, z.count / 4))).map(b => b.ref);
-  } else refs = shuffle(z.qs.map((_, i) => `${id}#${i}`));
+    // chia đều 4 lĩnh vực, câu dư rơi vào lĩnh vực ngẫu nhiên
+    const extra = shuffle(["1", "2", "3", "4"]).slice(0, z.count % 4);
+    refs = shuffle(["1", "2", "3", "4"].flatMap(d => shuffle(BANK.filter(b => b.obj[0] === d)).slice(0, Math.floor(z.count / 4) + extra.includes(d)))).map(b => b.ref);
+  } else if (id === "drill") refs = shuffle(S.drill);
+  else refs = shuffle(z.qs.map((_, i) => `${id}#${i}`));
   S.cur[id] = {
     at: 0, sum: false, from: Date.now(), end: z.mins ? Date.now() + z.mins * 60000 : null,
     items: refs.map(ref => { const q = getQ(ref), idx = (q.o || q.choices || []).map((_, i) => i); return { ref, ord: q.fixed ? idx : shuffle(idx), ans: q.t === "choice" || q.t === "match" ? [] : "", flag: false }; })
@@ -263,6 +285,7 @@ function finish(id) {
   const pct = Math.floor(100 * total / c.items.length + 1e-6), at = Date.now();
   (S.hist[id] ||= []).push({ at, pct });
   S.last[id] = { items: c.items, pct, total, at, from: c.from };
+  log(c.items);
   delete S.cur[id]; save(); result(id);
 }
 function result(id) {
@@ -332,6 +355,11 @@ const ACTS = {
   sum: () => { S.cur[route].sum = true; save(); attempt(route); },
   flag: () => { const c = S.cur[route], it = c.items[c.at]; it.flag = !it.flag; save(); attempt(route, false); main.querySelector('[data-act="flag"]').focus(); },
   finish: () => finish(route),
+  drill: b => {
+    const o = b.dataset.obj, pool = BANK.filter(x => o === "wrong" ? S.stat[x.ref] < 1 : o === "new" ? !(x.ref in S.stat) : x.obj === o);
+    S.drill = shuffle(pool).slice(0, o.includes(".") ? pool.length : 20).map(x => x.ref);
+    start("drill");
+  },
   torev: b => { const el = $("#rev" + b.dataset.i); el.scrollIntoView(); el.focus({ preventScroll: true }); },
   download: b => { const id = b.dataset.id, a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + ASSIGNMENTS[id].title + "\r\n\r\n" + $("#draft").value.replace(/\n/g, "\r\n")], { type: "text/plain" })); a.download = id + ".txt"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); },
   reset: b => { if (!armed(b, "Bấm lần nữa để xóa, không thể khôi phục")) return; const custom = S.custom; S = { ...blank(), custom }; save(); go(); },
@@ -373,5 +401,7 @@ document.addEventListener("input", e => {
 document.addEventListener("change", e => { if (e.target.id === "xml" && e.target.files[0]) readXml(e.target.files[0]); if (e.target.id === "jumpto" && e.target.value) location.hash = "#/" + e.target.value; });
 document.addEventListener("submit", e => { if (e.target.id !== "search") return; e.preventDefault(); const t = e.target.querySelector("input").value.trim(); if (t) location.hash = "#/find/" + encodeURIComponent(t); });
 history.scrollRestoration = "manual";
+// người học cũ chưa có thống kê từng câu: dựng lại từ lần làm gần nhất
+if (!Object.keys(S.stat).length) Object.values(S.last).forEach(l => log(l.items));
 addEventListener("hashchange", go);
 go();
