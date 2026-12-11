@@ -19,59 +19,128 @@ function save() {
 const getQuiz = id => id === "mock" ? MOCK : (QUIZZES[id] || S.custom[id]);
 const getQ = ref => { const [id, i] = ref.split("#"); return getQuiz(id)?.qs?.[i]; };
 const kind = id => PAGES[id] ? "page" : ASSIGNMENTS[id] ? "task" : "quiz";
-const titleOf = id => (PAGES[id] || ASSIGNMENTS[id] || getQuiz(id)).title;
+const titleOf = id => { const m = /^l(\d)-/.exec(id); return (m ? `[Buổi ${m[1]}] ` : "") + (PAGES[id] || ASSIGNMENTS[id] || getQuiz(id)).title; };
 const best = id => Math.max(-1, ...(S.hist[id] || []).map(h => h.pct));
 const isDone = id => kind(id) === "quiz" ? best(id) >= getQuiz(id).pass : !!S.done[id];
 const ORDER = COURSE.flatMap(s => s.items);
+const secOf = id => COURSE.findIndex(s => s.items.includes(id));
 const rich = (q, s) => q.html ? s : esc(s);
-const pctOf = ids => Math.round(100 * ids.filter(isDone).length / ids.length);
-const bar = p => `<div class="bar" aria-hidden="true"><i style="width:${p}%"></i></div>`;
-const date = t => new Date(t).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" });
+const date = t => new Date(t).toLocaleString("vi-VN", { dateStyle: "full", timeStyle: "short" });
+const num = x => x.toLocaleString("vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const countQ = z => z.count || z.qs.length;
+
+/* ---------- Biểu tượng hoạt động (tự vẽ) ---------- */
+const ICON = {
+  lesson: '<path d="M2 6h8l2 2h10v12H2z" fill="#5aa9dd"/><path d="M2 10h20v10H2z" fill="#8ecbf0"/><path d="M10 12l5 3-5 3z" fill="#fff"/>',
+  quiz: '<path d="M6 3h15v18H6z" fill="#dcecf8" stroke="#9dbcd4"/><path d="M3 12l6 7L19 4" fill="none" stroke="#e2632f" stroke-width="3.400"/>',
+  task: '<path d="M8 2h10v13H8z" fill="#dcecf8" stroke="#9dbcd4"/><path d="M10 6h6M10 9h6" stroke="#7ea3bf"/><path d="M1 15q5-3 8 0h6q2 1 0 2.500H9l7 .500 6-3q2 1-1 3l-7 4H1z" fill="#eebb86" stroke="#c98f57" stroke-width=".700"/>',
+  page: '<path d="M4 2h12l4 4v16H4z" fill="#fff" stroke="#9aa4ad"/><path d="M7 9h10M7 12h10M7 15h10M7 18h6" stroke="#6f9fc4"/>'
+};
+const icoOf = id => id === "guide" ? "page" : id[0] === "l" ? "lesson" : id[0] === "z" ? "page" : kind(id);
+const ico = (id, s = 24) => `<svg class="ic" viewBox="0 0 24 24" width="${s}" height="${s}" aria-hidden="true">${ICON[icoOf(id)]}</svg>`;
 
 /* ---------- Khung trang ---------- */
-let route = "", timer = null;
+let route = "", timer = null, view = "";
+const block = (title, body, cls = "") => `<section class="block ${cls}"><h2>${title}</h2>${body}</section>`;
+function crumbs() {
+  const parts = [`<a href="#/">Trang chủ</a>`];
+  const known = PAGES[route] || ASSIGNMENTS[route] || getQuiz(route);
+  if (known) {
+    const s = secOf(route);
+    parts.push(s >= 0 ? `<a href="#/s${s}">${esc(COURSE[s].title)}</a>` : `<a href="#/import">Quiz đã nhập</a>`);
+    parts.push(view && view !== "intro" ? `<a href="#/${route}" data-act="intro">${esc(titleOf(route))}</a>` : esc(titleOf(route)));
+    if (view === "sum") parts.push("Tóm tắt bài làm");
+    if (view === "result") parts.push("Xem lại");
+  } else if (route === "results") parts.push("Kết quả của tôi");
+  else if (route === "import") parts.push("Nhập quiz từ Moodle");
+  else parts.push("Nền tảng AI tạo sinh");
+  $("#crumb").innerHTML = `<ol>${parts.map(p => `<li>${p}</li>`).join("")}</ol>`;
+}
+function quizBlock() {
+  const inAttempt = (view === "attempt" || view === "sum") && S.cur[route];
+  const list = inAttempt ? S.cur[route].items : view === "result" ? S.last[route].items : null;
+  if (!list) return "";
+  const btns = list.map((it, i) => {
+    const s = inAttempt ? 0 : score(it);
+    const cls = inAttempt ? (answered(it) ? "ans" : "") : s >= 1 ? "good" : s > 0 ? "part" : "wrong";
+    const state = inAttempt ? (answered(it) ? "đã trả lời" : "chưa trả lời") : s >= 1 ? "đúng" : s > 0 ? "đúng một phần" : "sai";
+    const here = view === "attempt" && S.cur[route].at === i;
+    return `<button class="qn ${cls} ${it.flag ? "flagged" : ""}" data-act="${inAttempt ? "jump" : "torev"}" data-i="${i}" ${here ? 'aria-current="true"' : ""} aria-label="Câu hỏi ${i + 1}, ${state}${it.flag ? ", đã đặt cờ" : ""}">${i + 1}</button>`;
+  }).join("");
+  return block("Bảng câu hỏi", `<div class="qns">${btns}</div>${inAttempt ? `<button class="textlink" data-act="sum">Hoàn thành bài làm...</button>${S.cur[route].end ? `<p class="timeleft">Thời gian còn lại <time id="clock"></time></p>` : ""}` : `<button class="textlink" data-act="intro">Dừng xem lại</button>`}`);
+}
 function drawChrome() {
-  const n = ORDER.filter(isDone).length;
-  $("#prog").innerHTML = `<span>Đã xong ${n}/${ORDER.length}</span>${bar(pctOf(ORDER))}`;
-  const link = id => `<li><a href="#/${id}" class="${kind(id) === "quiz" ? "quiz" : ""} ${isDone(id) ? "done" : ""}" ${route === id ? 'aria-current="page"' : ""}>${esc(titleOf(id))}${isDone(id) ? '<span class="skip">, đã hoàn thành</span>' : ""}</a></li>`;
+  const n = ORDER.filter(isDone).length, p = Math.round(100 * n / ORDER.length);
+  $("#prog").innerHTML = `<span>Đã hoàn thành <b>${n}/${ORDER.length}</b> hoạt động</span><div class="bar" aria-hidden="true"><i style="width:${p}%"></i></div>`;
+  const here = secOf(route);
+  const link = id => `<li><a href="#/${id}" class="${isDone(id) ? "done" : ""}" ${route === id ? 'aria-current="page"' : ""}>${ico(id, 16)}<span>${esc(titleOf(id))}</span></a></li>`;
   const custom = Object.keys(S.custom);
-  $("#side").innerHTML = COURSE.map(s => `<h2>${esc(s.title)}</h2><ul>${s.items.map(link).join("")}</ul>`).join("") +
-    (custom.length ? `<h2>Quiz đã nhập</h2><ul>${custom.map(link).join("")}</ul>` : "") +
-    `<h2>Công cụ</h2><ul><li><a href="#/import" ${route === "import" ? 'aria-current="page"' : ""}>Nhập quiz từ Moodle</a></li></ul>`;
+  const tree = (title, items, open) => `<details ${open ? "open" : ""}><summary>${esc(title)}</summary><ul>${items.map(link).join("")}</ul></details>`;
+  $("#side").innerHTML = quizBlock() +
+    block("Điều hướng", `<a class="root" href="#/">Nền tảng AI tạo sinh</a>${COURSE.map((s, i) => tree(s.title, s.items, i === here)).join("")}${custom.length ? tree("Quiz đã nhập", custom, custom.includes(route)) : ""}`, "tree") +
+    block("Khu vực quản lý", `<ul class="plain"><li><a href="#/results">Kết quả theo mục tiêu thi</a></li><li><a href="#/import">Nhập quiz từ Moodle</a></li><li><button class="textlink" data-act="reset">Xóa toàn bộ tiến độ</button></li></ul>`);
+  crumbs();
 }
 function show(html, focus = true) {
   main.innerHTML = (storageOk ? "" : `<div class="warn" role="alert">Trình duyệt không lưu được tiến độ, có thể do bộ nhớ đầy hoặc đang ở chế độ ẩn danh. Kết quả sẽ mất khi đóng trang.</div>`) + html;
   main.querySelectorAll("table").forEach(t => { const d = document.createElement("div"); d.className = "scroll"; t.replaceWith(d); d.append(t); });
-  if (focus) { main.focus({ preventScroll: true }); scrollTo(0, 0); }
+  if (!focus) return;
+  main.focus({ preventScroll: true });
+  // khi chuyển câu hỏi, giữ câu hỏi trong tầm nhìn thay vì nhảy về đầu trang
+  if (view === "attempt" || view === "sum") $("#crumb").scrollIntoView(); else scrollTo(0, 0);
 }
+function closeMenu() { $("#topmenu").classList.remove("open"); $(".menu").setAttribute("aria-expanded", "false"); }
 function go() {
   clearInterval(timer);
-  route = decodeURIComponent(location.hash.replace(/^#\/?/, ""));
-  $("#side").classList.remove("open"); $(".menu").setAttribute("aria-expanded", "false");
-  const known = PAGES[route] || ASSIGNMENTS[route] || getQuiz(route);
-  document.title = (known ? known.title + " | " : route === "import" ? "Nhập quiz | " : "") + "Nền tảng AI tạo sinh";
-  if (!route) home();
+  try { route = decodeURIComponent(location.hash.replace(/^#\/?/, "")); } catch { route = "?"; }
+  view = ""; closeMenu();
+  const known = PAGES[route] || ASSIGNMENTS[route] || getQuiz(route), sec = /^s(\d)$/.exec(route);
+  document.title = (known ? titleOf(route) + " | " : route === "import" ? "Nhập quiz | " : route === "results" ? "Kết quả | " : "") + "Nền tảng AI tạo sinh";
+  if (!route || (sec && COURSE[sec[1]])) { home(); if (sec) $("#sec" + sec[1]).scrollIntoView(); }
   else if (route === "import") importer();
+  else if (route === "results") results();
+  else if (route.startsWith("find/")) find(route.slice(5));
   else if (PAGES[route]) page(route);
   else if (ASSIGNMENTS[route]) task(route);
   else if (known) S.cur[route] ? attempt(route) : intro(route);
-  else show(`<h1>Không tìm thấy trang</h1><p>Mục này không có trong khóa học. <a href="#/">Về trang đầu</a></p>`);
+  else show(`<h1>Không tìm thấy trang</h1><p>Mục này không có trong khóa học. <a href="#/">Về trang chủ</a></p>`);
   drawChrome();
 }
-const nextLink = id => { const n = ORDER[ORDER.indexOf(id) + 1]; return ORDER.includes(id) && n ? `<a class="btn end" href="#/${n}">Tiếp theo: ${esc(titleOf(n))}</a>` : ""; };
-
-function home() {
-  const next = ORDER.find(id => !isDone(id));
-  show(`<h1>Nền tảng AI tạo sinh</h1>
-  <p class="lead">Bốn buổi học, 14 quiz và một bài thi mô phỏng, bám theo mục tiêu của kỳ thi Generative AI Foundations.</p>
-  <div class="row">${next ? `<a class="btn pri" href="#/${next}">${next === ORDER[0] ? "Bắt đầu" : "Học tiếp"}: ${esc(titleOf(next))}</a>` : "<strong>Bạn đã hoàn thành toàn bộ khóa học.</strong>"}</div>
-  <section class="panel">${COURSE.map(s => { const p = pctOf(s.items), t = s.items.find(i => !isDone(i)) || s.items[0];
-    return `<div class="sess"><strong>${esc(s.title)}</strong>${bar(p)}<a href="#/${t}" aria-label="Mở ${esc(s.title)}">${p === 100 ? "Xem lại" : "Mở"}</a></div>`; }).join("")}</section>
-  <h2>Kết quả theo mục tiêu thi</h2>${objectiveTable(allResults())}
-  <p class="small">Tiến độ chỉ lưu trên trình duyệt này. Điểm ở đây không chuyển vào LMS.</p>
-  <button class="btn bad" data-act="reset">Xóa toàn bộ tiến độ</button>`);
+// thanh chuyển hoạt động ở cuối trang
+function actNav(id) {
+  const i = ORDER.indexOf(id); if (i < 0) return "";
+  const a = ORDER[i - 1], b = ORDER[i + 1];
+  return `<nav class="actnav" aria-label="Chuyển hoạt động"><div>${a ? `<a href="#/${a}">◄ ${esc(titleOf(a))}</a>` : ""}</div>
+  <select id="jumpto" aria-label="Chuyển tới"><option value="">Chuyển tới...</option>${COURSE.map(s => `<optgroup label="${esc(s.title)}">${s.items.filter(x => x !== id).map(x => `<option value="${x}">${esc(titleOf(x))}</option>`).join("")}</optgroup>`).join("")}</select>
+  <div>${b ? `<a href="#/${b}">${esc(titleOf(b))} ►</a>` : ""}</div></nav>`;
 }
-const allResults = () => Object.values(S.last).flatMap(l => l.items.map(it => ({ obj: getQ(it.ref)?.obj, s: score(it) })));
+const doneBtn = id => `<button class="mark ${S.done[id] ? "on" : ""}" data-act="done" data-id="${id}" aria-pressed="${!!S.done[id]}">${S.done[id] ? "✓ Đã xong" : "Đánh dấu đã xong"}</button>`;
+function status(id) {
+  if (kind(id) !== "quiz") return doneBtn(id);
+  const b = best(id), z = getQuiz(id);
+  return `<p class="opened"><b>Yêu cầu:</b> ${countQ(z)} câu, đạt từ ${z.pass}%${z.mins ? `, ${z.mins} phút` : ""}</p>` + (S.cur[id] ? `<span class="mark">Đang làm dở</span>` : b < 0 ? `<span class="mark">Chưa làm</span>` : `<span class="mark ${b >= z.pass ? "on" : ""}">${b >= z.pass ? "✓ Đã đạt, " : "Chưa đạt, "}cao nhất ${b}%</span>`);
+}
+
+/* ---------- Trang khóa học ---------- */
+const BANNER = `<svg class="banner" viewBox="0 0 800 250" role="img" aria-label="Nền tảng AI tạo sinh: hiểu, viết prompt, kiểm chứng, sử dụng có trách nhiệm">
+<defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#00333b"/><stop offset="1" stop-color="#007a86"/></linearGradient></defs><rect width="800" height="250" fill="url(#bg)"/>
+<g stroke="#7fd3d8" stroke-opacity=".5" fill="none">${[[560, 60], [560, 125], [560, 190]].flatMap(a => [[640, 45], [640, 98], [640, 152], [640, 205]].map(b => `<path d="M${a}L${b}"/>`)).join("")}${[[640, 45], [640, 98], [640, 152], [640, 205]].flatMap(a => [[720, 90], [720, 160]].map(b => `<path d="M${a}L${b}"/>`)).join("")}</g>
+<g fill="#ff6c38">${[[560, 60], [560, 125], [560, 190], [720, 90], [720, 160]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="11"/>`).join("")}</g><g fill="#fff">${[45, 98, 152, 205].map(y => `<circle cx="640" cy="${y}" r="9"/>`).join("")}</g>
+<g fill="#fff" font-family="Open Sans,Segoe UI,sans-serif"><text x="36" y="66" font-size="17" fill="#8fe0e4">Khóa ôn tập 4 buổi</text><text x="36" y="116" font-size="42" font-weight="700">NỀN TẢNG</text><text x="36" y="164" font-size="42" font-weight="700" fill="#ff9a73">AI TẠO SINH</text><text x="36" y="206" font-size="17">Hiểu, viết prompt, kiểm chứng, dùng có trách nhiệm</text></g></svg>`;
+function home() {
+  const row = (id, i, sec) => {
+    const test = /^[ak]/.test(id) && !/^[ak]/.test(sec.items[i - 1] || "") ? `<li class="sub">Bài kiểm tra:</li>` : "";
+    return `${test}<li class="act ${kind(id) === "page" ? "" : "in"}"><a href="#/${id}">${ico(id)}<span>${esc(titleOf(id))}</span></a>${status(id)}</li>`;
+  };
+  show(`<h1 class="sr">Nền tảng AI tạo sinh</h1>${BANNER}${COURSE.map((s, i) => `<section class="sec" id="sec${i}">${i ? `<h2>${esc(s.title)}</h2>` : ""}
+  ${s.intro ? `<div class="label"><p><b>${esc(s.heading)}</b></p><p>${esc(s.intro)}</p><ul>${s.points.map(([a, b]) => `<li>${esc(a)}: ${esc(b)}</li>`).join("")}</ul></div>` : ""}
+  <ul class="acts">${s.items.map((id, k) => row(id, k, s)).join("")}</ul></section>`).join("")}`);
+}
+function results() {
+  show(`<h1>Kết quả của tôi</h1><p>Bảng này gộp lần làm gần nhất của mỗi quiz, chia theo mục tiêu của kỳ thi.</p>${objectiveTable(Object.values(S.last).flatMap(l => l.items.map(it => ({ obj: getQ(it.ref)?.obj, s: score(it) }))))}
+  <h2>Điểm từng quiz</h2><table><thead><tr><th>Quiz</th><th class="n">Số lần làm</th><th class="n">Cao nhất</th><th>Trạng thái</th></tr></thead><tbody>${[...ORDER.filter(i => kind(i) === "quiz"), ...Object.keys(S.custom)].map(id => { const b = best(id), ok = b >= getQuiz(id).pass; return `<tr><td><a href="#/${id}">${esc(titleOf(id))}</a></td><td class="n">${(S.hist[id] || []).length}</td><td class="n">${b < 0 ? "-" : b + "%"}</td><td class="${b < 0 ? "" : ok ? "pass" : "fail"}">${b < 0 ? "Chưa làm" : ok ? "Đạt" : "Chưa đạt"}</td></tr>`; }).join("")}</tbody></table>
+  <p class="small">Tiến độ chỉ lưu trên trình duyệt này.</p>`);
+}
 function objectiveTable(res) {
   const m = {};
   for (const r of res) if (r.obj) { (m[r.obj] ||= [0, 0]); m[r.obj][0] += r.s; m[r.obj][1]++; }
@@ -79,42 +148,42 @@ function objectiveTable(res) {
   if (!keys.length) return `<p>Làm quiz đầu tiên để xem bạn mạnh và yếu ở mục tiêu nào.</p>`;
   return `<table><thead><tr><th>Mục tiêu</th><th class="n">Số câu</th><th class="n">Tỉ lệ đúng</th></tr></thead><tbody>${keys.map(k => { const p = Math.round(100 * m[k][0] / m[k][1]); return `<tr><td>${k} ${esc(OBJECTIVES[k])}</td><td class="n">${m[k][1]}</td><td class="n ${p >= 90 ? "pass" : p < 70 ? "fail" : ""}">${p}%</td></tr>`; }).join("")}</tbody></table>`;
 }
-const lmsLinks = list => `<div class="links"><strong>Tài liệu gốc trên LMS</strong><ul>${list.map(([t, u]) => `<li><a href="${u}" target="_blank" rel="noopener">${esc(t)}</a></li>`).join("")}</ul><p class="small">Cần đăng nhập LMS và có quyền vào khóa học.</p></div>`;
-const doneBtn = id => `<button class="btn ${S.done[id] ? "" : "pri"}" data-act="done" data-id="${id}">${S.done[id] ? "Bỏ đánh dấu hoàn thành" : "Đánh dấu đã xong"}</button>`;
-
+function find(term) {
+  // bỏ dấu để tìm được cả khi gõ không dấu
+  const flat = s => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d");
+  const t = flat(term.trim());
+  const hits = t ? ORDER.filter(id => flat(titleOf(id) + " " + ((PAGES[id] || ASSIGNMENTS[id] || {}).body || getQuiz(id)?.sub || "").replace(/<[^>]+>/g, " ")).includes(t)) : [];
+  show(`<h1>Kết quả tìm kiếm</h1><p>${hits.length ? `${hits.length} mục có “${esc(term)}”.` : `Không có mục nào chứa “${esc(term)}”. Hãy thử từ ngắn hơn.`}</p><ul class="acts">${hits.map(id => `<li class="act"><a href="#/${id}">${ico(id)}<span>${esc(titleOf(id))}</span></a></li>`).join("")}</ul>`);
+}
+const lmsLinks = list => `<div class="links"><b>Tài liệu gốc trên LMS</b> (cần đăng nhập và có quyền vào khóa học)<ul>${list.map(([t, u]) => `<li><a href="${u}" target="_blank" rel="noopener">${esc(t)}</a></li>`).join("")}</ul></div>`;
 function page(id) {
   const p = PAGES[id];
-  const meta = [p.mins && `Khoảng ${p.mins} phút đọc`, p.obj && `Mục tiêu thi: ${p.obj.join(", ")}`].filter(Boolean).join(". ");
-  show(`<article class="prose"><h1>${esc(p.title)}</h1>${meta ? `<p class="meta">${meta}</p>` : ""}${p.body}${lmsLinks(p.lms)}</article><div class="row">${doneBtn(id)}${nextLink(id)}</div>`);
+  const meta = [p.mins && `<b>Thời lượng:</b> khoảng ${p.mins} phút`, p.obj && `<b>Mục tiêu thi:</b> ${p.obj.join(", ")}`].filter(Boolean).join("<br>");
+  show(`<article class="prose"><h1>${esc(titleOf(id))}</h1>${meta ? `<p class="meta">${meta}</p>` : ""}${doneBtn(id)}${p.body}${lmsLinks(p.lms)}</article>${actNav(id)}`);
 }
 function task(id) {
   const a = ASSIGNMENTS[id], d = S.drafts[id] || { text: "", checks: [] };
-  show(`<article class="prose"><h1>${esc(a.title)}</h1>${a.body}</article>
+  show(`<article class="prose"><h1>${esc(a.title)}</h1>${doneBtn(id)}${a.body}</article>
   <h2><label for="draft">Bài làm của bạn</label></h2>
   <textarea id="draft" data-id="${id}" aria-describedby="wc">${esc(d.text)}</textarea><p class="small msg" id="wc"></p>
   <h2>Tự đánh giá trước khi nộp</h2>
   ${a.rubric.map((r, i) => `<label class="check"><input type="checkbox" data-rubric="${i}" ${d.checks[i] ? "checked" : ""}><span>${esc(r)}</span></label>`).join("")}
-  <div class="row"><button class="btn" data-act="download" data-id="${id}">Tải bài làm (.txt)</button>${doneBtn(id)}${nextLink(id)}</div>
+  <p class="mid"><button class="btn go" data-act="download" data-id="${id}">Tải bài làm (.txt)</button></p>
   ${lmsLinks([["Nộp bài chính thức trên LMS", a.lms]])}
-  <p class="small">Đề bài này được biên soạn mới. Hãy đọc yêu cầu chính thức trên LMS trước khi nộp.</p>`);
+  <p class="small">Đề bài này được biên soạn mới. Hãy đọc yêu cầu chính thức trên LMS trước khi nộp.</p>${actNav(id)}`);
   words();
 }
 function words() { const t = $("#draft").value.trim(); $("#wc").textContent = `${t ? t.split(/\s+/).length : 0} từ. Bản nháp tự lưu trên trình duyệt này.`; }
 
 /* ---------- Làm quiz ---------- */
 function intro(id) {
+  view = "intro";
   const z = getQuiz(id), h = S.hist[id] || [], b = best(id);
-  show(`<h1>${esc(z.title)}</h1><p class="lead">${esc(z.sub || "")}</p>
-  <section class="panel"><dl class="facts">
-    <div><dt>Số câu</dt><dd>${z.count || z.qs.length}</dd></div>
-    <div><dt>Thời gian</dt><dd>${z.mins ? z.mins + " phút" : "Không giới hạn"}</dd></div>
-    <div><dt>Mức đạt</dt><dd>${z.pass}%</dd></div>
-    <div><dt>Điểm cao nhất</dt><dd class="${b >= z.pass ? "pass" : ""}">${b < 0 ? "Chưa làm" : b + "%"}</dd></div></dl>
-    <p>Bạn có thể làm lại nhiều lần, hệ thống giữ điểm cao nhất. ${z.mins ? "Đồng hồ chạy ngay khi bắt đầu, kể cả khi bạn rời trang. Hết giờ, bài tự nộp." : "Bài đang làm dở được lưu lại nếu bạn rời trang."}</p>
-    <button class="btn pri" data-act="start" data-id="${id}">${h.length ? "Làm lại" : "Bắt đầu làm bài"}</button>
-    ${S.last[id] ? `<button class="btn" data-act="review" data-id="${id}">Xem lại lần gần nhất</button>` : ""}</section>
-  ${h.length ? `<h2>Các lần làm bài</h2><table><thead><tr><th>Lần</th><th>Thời điểm nộp</th><th class="n">Điểm</th></tr></thead><tbody>${h.map((x, i) => `<tr><td>${i + 1}</td><td>${date(x.at)}</td><td class="n">${x.pct}%</td></tr>`).reverse().join("")}</tbody></table>` : ""}
-  <div class="row">${S.custom[id] ? `<button class="btn bad" data-act="delquiz" data-id="${id}">Xóa quiz này</button>` : ""}${nextLink(id)}</div>`);
+  show(`<h1>${esc(z.title)}</h1><p>${esc(z.sub || "")}</p>
+  <div class="mid"><p>Số câu hỏi: ${countQ(z)}</p>${z.mins ? `<p>Thời gian làm bài: ${z.mins} phút</p>` : ""}<p>Cách chấm điểm: Lần cao nhất</p><p>Mức đạt: ${z.pass}%</p>${z.mins ? `<p class="small">Đồng hồ chạy ngay khi bắt đầu, kể cả khi bạn rời trang. Hết giờ, bài tự nộp.</p>` : ""}</div>
+  ${h.length ? `<h2>Tóm tắt các lần làm bài trước của bạn</h2><table><thead><tr><th>Lần làm bài</th><th>Trạng thái</th><th class="n">Điểm / 100</th><th>Xem lại</th></tr></thead><tbody>${h.map((x, i) => `<tr><td>${i + 1}</td><td>Đã xong<br><span class="small">Đã nộp ${date(x.at)}</span></td><td class="n">${x.pct}</td><td>${i === h.length - 1 && S.last[id] ? `<button class="textlink" data-act="review" data-id="${id}">Xem lại</button>` : ""}</td></tr>`).join("")}</tbody></table><p class="mid big">Điểm cao nhất: <span class="${b >= z.pass ? "pass" : "fail"}">${b} / 100</span></p>` : ""}
+  <p class="mid"><button class="btn go" data-act="start" data-id="${id}">${h.length ? "Thực hiện lại đề thi" : "Bắt đầu làm bài"}</button></p>
+  ${S.custom[id] ? `<p class="mid"><button class="btn" data-act="delquiz" data-id="${id}">Xóa quiz này</button></p>` : ""}${actNav(id)}`);
 }
 function start(id) {
   const z = getQuiz(id);
@@ -124,14 +193,14 @@ function start(id) {
     refs = shuffle(["1", "2", "3", "4"].flatMap(d => shuffle(bank.filter(b => b.d === d)).slice(0, z.count / 4))).map(b => b.ref);
   } else refs = shuffle(z.qs.map((_, i) => `${id}#${i}`));
   S.cur[id] = {
-    at: 0, sum: false, end: z.mins ? Date.now() + z.mins * 60000 : null,
+    at: 0, sum: false, from: Date.now(), end: z.mins ? Date.now() + z.mins * 60000 : null,
     items: refs.map(ref => { const q = getQ(ref), idx = (q.o || q.choices || []).map((_, i) => i); return { ref, ord: q.fixed ? idx : shuffle(idx), ans: q.t === "choice" || q.t === "match" ? [] : "", flag: false }; })
   };
   save(); go();
 }
 const need = q => q.exact ? q.o.filter(o => o.f > 0).length : 1;
 function answered(it) {
-  const q = getQ(it.ref);
+  const q = getQ(it.ref); if (!q) return false;
   if (q.t === "choice") return it.ans.length >= need(q);
   if (q.t === "match") return q.pairs.every((_, i) => it.ans[i]);
   return it.ans.trim() !== "";
@@ -152,74 +221,86 @@ function score(it) {
   const hit = q.a.find(a => new RegExp("^" + norm(a.v).split("*").map(x => x.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join("[\\s\\S]*") + "$").test(norm(it.ans)));
   return hit ? Math.max(0, hit.f) : 0;
 }
+const FLAG = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 1v14" stroke="#555" stroke-width="1.500"/><path class="fl" d="M4 2h9l-2.500 3L13 8H4z" stroke="#c0392b"/></svg>';
+const stem = (q, text, body) => `<div class="formu"><fieldset><legend class="qtext">${rich(q, text)}</legend>${body}</fieldset></div>`;
 function attempt(id, focus = true) {
   const c = S.cur[id];
   if (c.items.some(it => !getQ(it.ref))) { delete S.cur[id]; save(); return intro(id); }
   if (c.end && Date.now() >= c.end) return finish(id);
-  const n = c.items.length, ans = c.items.filter(answered).length;
-  const top = `<div class="exam-top"><span>${c.sum ? "Tổng kết bài làm" : `Câu ${c.at + 1} / ${n}`}</span>${c.end ? `<time id="clock"></time>` : `<span>Đã trả lời ${ans}</span>`}</div>${bar(100 * ans / n)}`;
-  const h = `<h1>${esc(getQuiz(id).title)}</h1>`;
+  const n = c.items.length, h = `<h1>${esc(getQuiz(id).title)}</h1>`;
+  view = c.sum ? "sum" : "attempt";
   if (c.sum) {
-    show(h + `<section class="exam sum">${top}<div class="exam-body"><p>${ans} câu đã trả lời, ${n - ans} câu chưa trả lời, ${c.items.filter(i => i.flag).length} câu cần xem lại. Chọn một câu để quay lại.</p>
-    <table><thead><tr><th>Câu</th><th>Nội dung</th><th>Trạng thái</th></tr></thead><tbody>${c.items.map((it, i) => { const t = getQ(it.ref), d = document.createElement("div"); if (t.html) d.innerHTML = t.q; else d.textContent = t.q; const s = d.textContent.trim();
-      return `<tr><td>${i + 1}</td><td><button data-act="jump" data-i="${i}">${esc(s.length > 70 ? s.slice(0, 70) + "…" : s || "Câu hỏi có hình")}</button></td><td>${answered(it) ? "Đã trả lời" : '<span class="todo">Chưa trả lời</span>'}${it.flag ? ', <span class="flag">xem lại</span>' : ""}</td></tr>`; }).join("")}</tbody></table></div>
-    <div class="exam-nav"><div class="end"><button class="btn" data-act="jump" data-i="${c.at}">Quay lại câu ${c.at + 1}</button><button class="btn pri" data-act="finish">Nộp bài</button></div></div></section>`, focus);
+    show(h + `<h2>Tóm tắt bài làm</h2><table class="sum"><thead><tr><th>Câu hỏi</th><th>Trạng thái</th></tr></thead><tbody>${c.items.map((it, i) => `<tr><td><button class="textlink" data-act="jump" data-i="${i}">${i + 1}</button>${it.flag ? ` <span class="flagged">${FLAG}<span class="sr">đã đặt cờ</span></span>` : ""}</td><td class="${answered(it) ? "" : "fail"}">${answered(it) ? "Câu trả lời đã được lưu" : "Chưa trả lời"}</td></tr>`).join("")}</tbody></table>
+    <p class="mid"><button class="btn" data-act="jump" data-i="${c.at}">Trở lại lần làm bài</button></p><p class="mid"><button class="btn go" data-act="finish">Nộp bài và kết thúc</button></p>`, focus);
   } else {
     const it = c.items[c.at], q = getQ(it.ref);
-    show(h + `<section class="exam">${top}<div class="exam-body"><fieldset><legend class="q">${rich(q, q.q)}</legend>${field(q, it)}</fieldset></div>
-    <div class="exam-nav"><button class="link" data-act="sum">Đến tổng kết</button><button class="link" data-act="flag" aria-pressed="${it.flag}">${it.flag ? "Đã đánh dấu xem lại" : "Đánh dấu xem lại"}</button>
-    <div class="end"><button class="btn" data-act="jump" data-i="${c.at - 1}" ${c.at ? "" : "disabled"}>Câu trước</button>${c.at < n - 1 ? `<button class="btn pri" data-act="jump" data-i="${c.at + 1}">Câu sau</button>` : `<button class="btn pri" data-act="sum">Tổng kết</button>`}</div></div></section>`, focus);
+    show(h + `<div class="que"><div class="info"><h2>Câu hỏi <b>${c.at + 1}</b></h2><p id="qstate">${answered(it) ? "Đã trả lời" : "Chưa trả lời"}</p><p>Đạt điểm 1,00</p><button class="textlink flag ${it.flag ? "flagged" : ""}" data-act="flag" aria-pressed="${it.flag}">${FLAG} ${it.flag ? "Gỡ cờ" : "Đặt cờ"}</button></div>${stem(q, q.q, field(q, it))}</div>
+    <div class="pager">${c.at ? `<button class="btn" data-act="jump" data-i="${c.at - 1}">Trang trước</button>` : ""}<button class="btn pri end" ${c.at < n - 1 ? `data-act="jump" data-i="${c.at + 1}"` : `data-act="sum"`}>${c.at < n - 1 ? "Trang tiếp" : "Hoàn thành bài làm..."}</button></div>`, focus);
   }
+  drawChrome();
   clearInterval(timer);
   if (c.end) { tick(id); timer = setInterval(() => tick(id), 1000); }
 }
 function tick(id) {
   const c = S.cur[id], el = $("#clock"); if (!c || !el) return clearInterval(timer);
   const s = Math.max(0, Math.ceil((c.end - Date.now()) / 1000));
-  el.textContent = `Còn lại ${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+  el.textContent = `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
   el.classList.toggle("low", s <= 120);
   if (!s) finish(id);
 }
+const letter = i => String.fromCharCode(97 + i) + ". ";
 function field(q, it) {
-  if (q.t === "choice") return (q.multi && !q.exact ? `<p class="small">Có thể chọn nhiều đáp án.</p>` : "") + it.ord.map(i =>
-    `<label class="opt"><input type="${q.multi ? "checkbox" : "radio"}" name="a" value="${i}" ${it.ans.includes(i) ? "checked" : ""}><div>${rich(q, q.o[i].h)}</div></label>`).join("");
-  if (q.t === "match") return q.pairs.map((p, i) => `<div class="pair"><div>${p.l}</div><select data-pair="${i}" aria-label="Ghép cho mục ${i + 1}"><option value="">Chọn</option>${it.ord.map(k => `<option ${it.ans[i] === q.choices[k] ? "selected" : ""} value="${esc(q.choices[k])}">${esc(q.choices[k])}</option>`).join("")}</select></div>`).join("");
-  return `<input type="text" id="txt" aria-label="Câu trả lời" autocomplete="off" ${q.t === "num" ? 'inputmode="decimal"' : ""} value="${esc(it.ans)}">`;
+  const prompt = q.t === "choice" ? (q.exact && q.multi ? `Chọn ${need(q)}:` : q.multi ? "Chọn một hoặc nhiều hơn:" : "Chọn một:") : q.t === "match" ? "" : "Trả lời:";
+  const p = prompt ? `<p class="ask">${prompt}</p>` : "";
+  if (q.t === "choice") return p + it.ord.map((i, k) => `<label class="opt"><input type="${q.multi ? "checkbox" : "radio"}" name="a" value="${i}" ${it.ans.includes(i) ? "checked" : ""}><span class="lt">${q.fixed ? "" : letter(k)}</span><div>${rich(q, q.o[i].h)}</div></label>`).join("");
+  if (q.t === "match") return q.pairs.map((x, i) => `<div class="pair"><div>${x.l}</div><select data-pair="${i}" aria-label="Ghép cho mục ${i + 1}"><option value="">Chọn...</option>${it.ord.map(k => `<option ${it.ans[i] === q.choices[k] ? "selected" : ""} value="${esc(q.choices[k])}">${esc(q.choices[k])}</option>`).join("")}</select></div>`).join("");
+  return p + `<input type="text" id="txt" aria-label="Câu trả lời" autocomplete="off" ${q.t === "num" ? 'inputmode="decimal"' : ""} value="${esc(it.ans)}">`;
 }
 function finish(id) {
   clearInterval(timer);
   const c = S.cur[id], total = c.items.reduce((s, it) => s + score(it), 0);
   // làm tròn xuống để 89,9% không bị tính thành đạt 90%
-  const pct = Math.floor(100 * total / c.items.length + 1e-6);
-  (S.hist[id] ||= []).push({ at: Date.now(), pct });
-  S.last[id] = { items: c.items, pct, total };
-  delete S.cur[id]; save(); result(id); drawChrome();
+  const pct = Math.floor(100 * total / c.items.length + 1e-6), at = Date.now();
+  (S.hist[id] ||= []).push({ at, pct });
+  S.last[id] = { items: c.items, pct, total, at, from: c.from };
+  delete S.cur[id]; save(); result(id);
 }
 function result(id) {
-  const z = getQuiz(id), l = S.last[id], items = l.items.filter(it => getQ(it.ref)), ok = l.pct >= z.pass;
-  const pts = Number(l.total.toFixed(2)).toLocaleString("vi-VN");
-  show(`<h1>Kết quả: ${esc(z.title)}</h1>
-  <section class="panel"><p class="score ${ok ? "pass" : "fail"}">${l.pct}%</p><p>${pts} / ${l.items.length} điểm. ${ok ? `Bạn đã đạt mức ${z.pass}%.` : `Cần ${z.pass}% để đạt. Hãy xem giải thích bên dưới rồi làm lại.`}</p>
-  <button class="btn ${ok ? "" : "pri"}" data-act="start" data-id="${id}">Làm lại</button></section>
-  ${items.some(i => getQ(i.ref).obj) ? `<h2>Theo mục tiêu thi</h2>${objectiveTable(items.map(it => ({ obj: getQ(it.ref).obj, s: score(it) })))}` : ""}
-  <h2>Xem lại từng câu</h2>${items.map((it, i) => review(it, i)).join("")}
-  <div class="row"><a class="btn" href="#/${id}" data-act="intro" data-id="${id}">Về trang quiz</a>${nextLink(id)}</div>`);
+  view = "result";
+  const z = getQuiz(id), l = S.last[id], n = l.items.length, ok = l.pct >= z.pass;
+  const secs = l.from ? Math.round((l.at - l.from) / 1000) : 0;
+  const items = l.items.filter(it => getQ(it.ref));
+  show(`<h1>${esc(z.title)}</h1><table class="facts"><tbody>
+  ${l.from ? `<tr><th>Bắt đầu vào lúc</th><td>${date(l.from)}</td></tr>` : ""}<tr><th>Trạng thái</th><td>Đã xong</td></tr>${l.at ? `<tr><th>Kết thúc lúc</th><td>${date(l.at)}</td></tr>` : ""}
+  ${l.from ? `<tr><th>Thời gian thực hiện</th><td>${Math.floor(secs / 60)} phút ${secs % 60} giây</td></tr>` : ""}
+  <tr><th>Điểm</th><td>${num(l.total)}/${num(n)}</td></tr><tr><th>Điểm quy đổi</th><td><b class="score ${ok ? "pass" : "fail"}">${l.pct}%</b> (${ok ? "đạt" : "chưa đạt, cần " + z.pass + "%"})</td></tr></tbody></table>
+  ${items.map((it, i) => review(it, i)).join("")}
+  ${items.some(i => getQ(i.ref).obj) ? `<h2>Kết quả theo mục tiêu thi</h2>${objectiveTable(items.map(it => ({ obj: getQ(it.ref).obj, s: score(it) })))}` : ""}
+  <div class="pager"><button class="btn" data-act="start" data-id="${id}">Thực hiện lại đề thi</button><button class="btn pri end" data-act="intro">Dừng xem lại</button></div>${actNav(id)}`);
+  drawChrome();
 }
+const YES = '<svg class="tick" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2 8l4 5 8-10" fill="none" stroke="#2f8a3b" stroke-width="2.600"/></svg>', NO = '<svg class="tick" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="#c0392b" stroke-width="2.600"/></svg>';
 function review(it, i) {
-  const q = getQ(it.ref), s = score(it);
-  let body;
-  if (q.t === "choice") body = `<ul>${it.ord.map(k => { const o = q.o[k], mine = it.ans.includes(k), r = o.f > 0;
-    return `<li class="${r ? "r" : mine ? "w" : ""}">${rich(q, o.h)}${r || mine ? ` <span class="tag">(${[mine && "Bạn chọn", r ? "Đáp án đúng" : "Chưa đúng"].filter(Boolean).join(". ")})</span>` : ""}${mine && o.e ? `<div class="small">${o.e}</div>` : ""}</li>`; }).join("")}</ul>`;
-  else if (q.t === "match") body = `<ul>${q.pairs.map((p, k) => `<li class="${it.ans[k] === p.r ? "r" : "w"}">${p.l}<div>Bạn chọn: ${esc(it.ans[k] || "chưa chọn")}. Đáp án: ${esc(p.r)}</div></li>`).join("")}</ul>`;
-  else body = `<ul><li class="${s >= 1 ? "r" : "w"}">Bạn trả lời: ${esc(it.ans || "chưa trả lời")}</li><li>Đáp án: ${esc(q.a.filter(a => a.f >= 1).map(a => a.v).join(" hoặc "))}</li></ul>`;
-  return `<section class="rev"><p class="tag ${s >= 1 ? "pass" : "fail"}">Câu ${i + 1}: ${s >= 1 ? "Đúng" : s > 0 ? `Đúng một phần (${Math.round(s * 100)}%)` : "Sai"}${q.obj ? `. Mục tiêu ${q.obj}` : ""}</p><div class="q">${rich(q, q.q)}</div>${body}${q.e ? `<div class="prose">${q.html ? q.e : `<p>${esc(q.e)}</p>`}</div>` : ""}</section>`;
+  const q = getQ(it.ref), s = score(it), done = answered(it);
+  let body, right;
+  if (q.t === "choice") {
+    body = it.ord.map((k, j) => { const o = q.o[k], mine = it.ans.includes(k);
+      return `<div class="opt ${mine ? (o.f > 0 ? "r" : "w") : ""}"><input type="${q.multi ? "checkbox" : "radio"}" disabled ${mine ? "checked" : ""} aria-label="${mine ? "Bạn đã chọn" : "Không chọn"}"><span class="lt">${q.fixed ? "" : letter(j)}</span><div>${rich(q, o.h)} ${mine ? (o.f > 0 ? YES : NO) + `<span class="sr">${o.f > 0 ? "đúng" : "sai"}</span>` : ""}${mine && o.e ? `<div class="small">${o.e}</div>` : ""}</div></div>`; }).join("");
+    right = q.o.filter(o => o.f > 0).map(o => rich(q, o.h)).join(q.html ? " " : "; ");
+  } else if (q.t === "match") {
+    body = q.pairs.map((p, k) => `<div class="opt ${it.ans[k] === p.r ? "r" : "w"}"><div>${p.l} → ${esc(it.ans[k] || "chưa chọn")} ${it.ans[k] === p.r ? YES : NO}</div></div>`).join("");
+    right = q.pairs.map(p => `${p.l} → ${esc(p.r)}`).join("; ");
+  } else { body = `<div class="opt ${s >= 1 ? "r" : "w"}"><div>Trả lời: ${esc(it.ans || "chưa trả lời")} ${s >= 1 ? YES : NO}</div></div>`; right = esc(q.a.filter(a => a.f >= 1).map(a => a.v).join(" hoặc ")); }
+  const state = !done ? (it.ans.length ? "Trả lời chưa đủ" : "Không trả lời") : s >= 1 ? "Đúng" : s > 0 ? "Đúng một phần" : "Sai";
+  return `<div class="que" id="rev${i}" tabindex="-1"><div class="info"><h2>Câu hỏi <b>${i + 1}</b></h2><p class="${s >= 1 ? "pass" : "fail"}">${state}</p><p>Đạt điểm ${num(s)} trên 1,00</p>${q.obj ? `<p>Mục tiêu ${q.obj}</p>` : ""}</div><div class="content">${stem(q, q.q, body)}
+  <div class="outcome">${q.e ? `<div>${q.html ? q.e : esc(q.e)}</div>` : ""}<div class="rightans">${q.multi ? "Các câu trả lời đúng là" : "Câu trả lời đúng là"}: ${right}</div></div></div></div>`;
 }
 
 /* ---------- Nhập Moodle XML ---------- */
 let pending = null;
 function importer() {
   pending = null;
-  show(`<article class="prose"><h1>Nhập quiz từ Moodle</h1><p class="lead">Dùng tệp Moodle XML mà bạn có quyền sử dụng. Tệp được đọc ngay trên máy, không gửi đi đâu.</p>
+  show(`<article class="prose"><h1>Nhập quiz từ Moodle</h1><p>Dùng tệp Moodle XML mà bạn có quyền sử dụng. Tệp được đọc ngay trên máy, không gửi đi đâu.</p>
   <h2>Cách xuất tệp trên LMS</h2><ol><li>Vào khóa học bằng tài khoản có quyền quản lý ngân hàng câu hỏi.</li><li>Mở Ngân hàng câu hỏi, chọn Xuất.</li><li>Chọn định dạng Moodle XML và danh mục cần lấy.</li></ol></article>
   <section class="panel"><p><label for="xml"><strong>Tệp Moodle XML</strong></label></p><input type="file" id="xml" accept=".xml,text/xml,application/xml"><div id="imp" aria-live="polite" class="msg"></div></section>
   <p class="small">Hỗ trợ câu nhiều lựa chọn, đúng/sai, trả lời ngắn, số và ghép cặp. Ảnh nhúng trong tệp được giữ lại.</p>`);
@@ -242,8 +323,8 @@ async function readXml(file) {
 const armed = (b, text) => { if (b.dataset.armed) return true; b.dataset.armed = 1; const old = b.textContent; b.textContent = text; setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = old; } }, 5000); return false; };
 const ACTS = {
   skip: (b, e) => { e.preventDefault(); main.focus(); },
-  menu: b => b.setAttribute("aria-expanded", $("#side").classList.toggle("open")),
-  done: b => { const id = b.dataset.id; S.done[id] ? delete S.done[id] : S.done[id] = 1; save(); b.outerHTML = doneBtn(id); main.querySelector('[data-act="done"]').focus(); drawChrome(); },
+  menu: b => b.setAttribute("aria-expanded", $("#topmenu").classList.toggle("open")),
+  done: b => { const id = b.dataset.id; S.done[id] ? delete S.done[id] : S.done[id] = 1; save(); b.outerHTML = doneBtn(id); main.querySelector(`[data-act="done"][data-id="${id}"]`).focus(); drawChrome(); },
   start: b => { if (route !== b.dataset.id) location.hash = "#/" + b.dataset.id; start(b.dataset.id); },
   review: b => result(b.dataset.id),
   intro: (b, e) => { e.preventDefault(); go(); },
@@ -251,6 +332,7 @@ const ACTS = {
   sum: () => { S.cur[route].sum = true; save(); attempt(route); },
   flag: () => { const c = S.cur[route], it = c.items[c.at]; it.flag = !it.flag; save(); attempt(route, false); main.querySelector('[data-act="flag"]').focus(); },
   finish: () => finish(route),
+  torev: b => { const el = $("#rev" + b.dataset.i); el.scrollIntoView(); el.focus({ preventScroll: true }); },
   download: b => { const id = b.dataset.id, a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + ASSIGNMENTS[id].title + "\r\n\r\n" + $("#draft").value.replace(/\n/g, "\r\n")], { type: "text/plain" })); a.download = id + ".txt"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); },
   reset: b => { if (!armed(b, "Bấm lần nữa để xóa, không thể khôi phục")) return; const custom = S.custom; S = { ...blank(), custom }; save(); go(); },
   delquiz: b => { if (!armed(b, "Bấm lần nữa để xóa quiz")) return; const id = b.dataset.id; for (const k of ["custom", "hist", "last", "cur"]) delete S[k][id]; save(); location.hash = "#/import"; },
@@ -283,10 +365,13 @@ document.addEventListener("input", e => {
   else if (t.id === "txt") it.ans = t.value;
   else return;
   save();
-  const n = c.items.filter(answered).length;
-  main.querySelector(".exam .bar i").style.width = 100 * n / c.items.length + "%";
-  if (!c.end) main.querySelector(".exam-top span:last-child").textContent = `Đã trả lời ${n}`;
+  const ok = answered(it);
+  $("#qstate").textContent = ok ? "Đã trả lời" : "Chưa trả lời";
+  const b = document.querySelector(`.qn[data-i="${c.at}"]`);
+  b.classList.toggle("ans", ok); b.setAttribute("aria-label", `Câu hỏi ${c.at + 1}, ${ok ? "đã" : "chưa"} trả lời${it.flag ? ", đã đặt cờ" : ""}`);
 });
-document.addEventListener("change", e => { if (e.target.id === "xml" && e.target.files[0]) readXml(e.target.files[0]); });
+document.addEventListener("change", e => { if (e.target.id === "xml" && e.target.files[0]) readXml(e.target.files[0]); if (e.target.id === "jumpto" && e.target.value) location.hash = "#/" + e.target.value; });
+document.addEventListener("submit", e => { if (e.target.id !== "search") return; e.preventDefault(); const t = e.target.querySelector("input").value.trim(); if (t) location.hash = "#/find/" + encodeURIComponent(t); });
+history.scrollRestoration = "manual";
 addEventListener("hashchange", go);
 go();

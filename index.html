@@ -5,18 +5,38 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nền tảng AI tạo sinh</title>
 <link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Open+Sans:ital,wght@0,400;0,600;0,700;1,400&display=swap">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <a class="skip" href="#main" data-act="skip">Đến nội dung chính</a>
-<header class="top">
-  <button class="menu" data-act="menu" aria-expanded="false" aria-controls="side">Mục lục</button>
-  <a class="brand" href="#/">Nền tảng AI tạo sinh</a>
-  <div class="prog" id="prog"></div>
-</header>
-<div class="shell">
-  <nav id="side" class="side" aria-label="Mục lục khóa học"></nav>
-  <main id="main" tabindex="-1"></main>
+<div class="wrap">
+  <header class="head">
+    <a class="logo" href="#/" aria-label="GenAI, trang chủ"><b>Gen<i>AI</i></b><span>Hệ thống<br>Ôn tập trực tuyến</span></a>
+    <div class="prog" id="prog"></div>
+  </header>
+  <nav class="bar-nav" aria-label="Điều hướng chính">
+    <a class="home" href="#/">GenAI LMS</a>
+    <button class="menu" data-act="menu" aria-expanded="false" aria-controls="topmenu" aria-label="Mở menu"><span></span><span></span><span></span></button>
+    <div id="topmenu">
+      <a href="#/guide">Hướng dẫn</a>
+      <a href="#/s5">Luyện thi</a>
+      <a href="#/mock">Thi mô phỏng</a>
+      <a href="#/results">Kết quả của tôi</a>
+      <a href="#/import">Nhập quiz</a>
+      <form id="search" role="search"><input type="search" aria-label="Tìm trong khóa học" placeholder="Tìm trong khóa học"><button aria-label="Tìm"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="6.5" cy="6.5" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 10l4.5 4.5" stroke="currentColor" stroke-width="2"/></svg></button></form>
+    </div>
+  </nav>
+  <div class="page">
+    <nav class="crumb" id="crumb" aria-label="Đường dẫn"></nav>
+    <div class="cols">
+      <main id="main" tabindex="-1"></main>
+      <aside id="side"></aside>
+    </div>
+  </div>
+  <footer>Website ôn tập độc lập, không phải hệ thống chính thức của UEH hay Certiport. Điểm ở đây không được ghi nhận vào LMS.</footer>
 </div>
 <noscript>Website này cần JavaScript để hiển thị bài học và chấm điểm.</noscript>
 <script src="data/lessons.js"></script>
